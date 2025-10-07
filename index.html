@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Total Hip Implant – 360° WebGL Viewer</title>
+  <style>
+    html, body { margin:0; height:100%; overflow:hidden; font-family:system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; }
+    #app { display:flex; height:100%; width:100%; }
+    #canvas { flex: 1 1 auto; background:#111; }
+    #panel {
+      width: 340px; max-width: 45vw; background:#0f1320; color:#e9eefc;
+      border-left: 1px solid #1c2235; padding: 16px 14px; overflow:auto;
+    }
+    h1 { font-size: 16px; margin: 0 0 10px; }
+    h2 { font-size: 13px; margin: 16px 0 6px; color:#9fb3ff; }
+    .kpi { font-size: 13px; line-height: 1.45; }
+    .small { font-size: 11px; color:#a8b0c8; }
+    .btnrow { display:flex; gap:8px; margin: 10px 0 14px; }
+    button {
+      background:#1a2240; color:#e9eefc; border:1px solid #2a3a7a; border-radius:8px; padding:8px 10px;
+      cursor:pointer;
+    }
+    button:hover { background:#202a55; }
+    .legend { display:grid; grid-template-columns: 14px 1fr; gap:8px; align-items:center; }
+    .sw { width:14px; height:14px; border-radius:3px; border:1px solid #0004; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div id="canvas"></div>
+  <aside id="panel">
+    <h1>Total Hip Implant – Technical Specs</h1>
+    <div class="btnrow">
+      <button id="reset">Reset View</button>
+      <button id="explode">Explode / Assemble</button>
+      <button id="wire">Toggle Wireframe</button>
+    </div>
+    <div class="legend">
+      <div class="sw" style="background:#9ad1ff"></div><div>Acetabular Cup (Ti shell)</div>
+      <div class="sw" style="background:#d9ffe6"></div><div>Liner (UHMWPE)</div>
+      <div class="sw" style="background:#ffd49a"></div><div>Femoral Head (36 mm ceramic)</div>
+      <div class="sw" style="background:#e0b6ff"></div><div>Neck Taper (12/14, 5.67° half-angle)</div>
+      <div class="sw" style="background:#c6d0ff"></div><div>Tri-taper Femoral Stem (Ti-6Al-4V, porous proximally)</div>
+    </div>
+    <h2>Reference Dimensions (typical)</h2>
+    <div class="kpi">
+      • Femoral head diameter: <b>36 mm</b><br/>
+      • Neck taper: <b>12/14</b> (5.67° half-angle)<br/>
+      • Neck angle: <b>135°</b><br/>
+      • Stem length: <b>140 mm</b> (tri-taper: 12° prox / 4° distal / ML taper)<br/>
+      • Porous coat thickness: <b>0.35 mm</b> (proximal 40 mm length)<br/>
+      • Acetabular cup OD: <b>54 mm</b> (shell 1.5 mm, liner 4.0 mm)<br/>
+    </div>
+    <h2>Controls</h2>
+    <div class="kpi small">
+      Drag to orbit • Scroll to zoom • Right-drag to pan. Use the buttons to reset, toggle wireframe, and exploded view.
+    </div>
+    <h2>Notes</h2>
+    <div class="kpi small">
+      This model is an engineering-style representation for visualization and education. Dimensions are typical values;
+      verify final specs per manufacturer and indication. Tri-taper: proximal 12° metaphyseal, distal 4°, plus mediolateral convergence.
+    </div>
+  </aside>
+</div>
+
+<!-- Three.js & helpers from CDN -->
+<script src="https://unpkg.com/three@0.156.1/build/three.min.js"></script>
+<script src="https://unpkg.com/three@0.156.1/examples/js/controls/OrbitControls.js"></script>
+
+<script>
+// Basic scene
+const el = document.getElementById('canvas');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x111111);
+
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 2000);
+camera.position.set(220, 120, 200);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(el.clientWidth, el.clientHeight);
+el.appendChild(renderer.domElement);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.target.set(0, 60, 0);
+
+// Lights
+const hemi = new THREE.HemisphereLight(0xffffff, 0x222233, 1.0);
+scene.add(hemi);
+const dir1 = new THREE.DirectionalLight(0xffffff, 0.9);
+dir1.position.set(200, 300, 150);
+scene.add(dir1);
+const dir2 = new THREE.DirectionalLight(0xffffff, 0.5);
+dir2.position.set(-200, -100, -150);
+scene.add(dir2);
+
+// Materials
+const mCup = new THREE.MeshPhysicalMaterial({ color:0x9ad1ff, metalness:0.1, roughness:0.5, clearcoat:0.4 });
+const mLiner = new THREE.MeshPhysicalMaterial({ color:0xd9ffe6, metalness:0.0, roughness:0.25 });
+const mHead = new THREE.MeshPhysicalMaterial({ color:0xffd49a, metalness:0.4, roughness:0.2, clearcoat:1.0, clearcoatRoughness:0.05 });
+const mNeck = new THREE.MeshPhysicalMaterial({ color:0xe0b6ff, metalness:0.9, roughness:0.25 });
+const mStem = new THREE.MeshPhysicalMaterial({ color:0xc6d0ff, metalness:0.6, roughness:0.45 });
+
+// Wireframe toggling
+let wireOn = false;
+function setWireframe(state){
+  [mCup,mLiner,mHead,mNeck,mStem].forEach(m=>m.wireframe = state);
+}
+
+// Group root
+const root = new THREE.Group();
+scene.add(root);
+
+// Scale helper: 1 unit = 1 mm
+const mm = 1;
+
+// ===== Build parts (approximate procedural geometry) =====
+
+// Femoral head: 36 mm sphere
+const headRadius = 36/2 * mm;
+const headGeom = new THREE.SphereGeometry(headRadius, 48, 32);
+const head = new THREE.Mesh(headGeom, mHead);
+head.position.set(0, 120, 0);
+root.add(head);
+
+// Neck taper (12/14, 5.67° half-angle) as truncated cone
+const neckTop = 12/2 * mm, neckBottom = 14/2 * mm;
+const neckLen = 20 * mm;
+const neckGeom = new THREE.CylinderGeometry(neckTop, neckBottom, neckLen, 32);
+const neck = new THREE.Mesh(neckGeom, mNeck);
+neck.rotation.z = THREE.MathUtils.degToRad(-45);   // typical neck orientation for display
+neck.position.copy(head.position).add(new THREE.Vector3(-20, -12, 0));
+root.add(neck);
+
+// Femoral stem, tri-taper (simplified lathe profile): create a 2D profile and lathe
+function triTaperStem(){
+  const L = 140 * mm;                // overall length
+  const proxWidth = 22 * mm;         // proximal ML width
+  const distalWidth = 8 * mm;        // distal width
+  // Profile in X-Y (lathe around Y)
+  const pts = [];
+  // proximal flare to mid
+  pts.push(new THREE.Vector2(proxWidth/2, 0));
+  pts.push(new THREE.Vector2(proxWidth*0.45, 10));
+  pts.push(new THREE.Vector2(proxWidth*0.40, 20));
+  // medial-lateral taper gradually to distal
+  pts.push(new THREE.Vector2(16, 40));
+  pts.push(new THREE.Vector2(14, 60));
+  // mid to distal with 4° distal taper look
+  pts.push(new THREE.Vector2(12, 90));
+  pts.push(new THREE.Vector2(10, 120));
+  pts.push(new THREE.Vector2(distalWidth/2, L));
+  const geom = new THREE.LatheGeometry(pts, 64);
+  geom.rotateX(Math.PI/2); // align long axis with Y
+  geom.computeVertexNormals();
+  return geom;
+}
+const stem = new THREE.Mesh(triTaperStem(), mStem);
+stem.position.set(-35, 50, 0);
+root.add(stem);
+
+// Porous coating (proximal sleeve) – visual band
+const porousGeom = new THREE.CylinderGeometry(13, 18, 40, 48, 1, true);
+const porousMat = new THREE.MeshStandardMaterial({ color:0xaab4ff, metalness:0.3, roughness:0.85, transparent:true, opacity:0.85 });
+const porous = new THREE.Mesh(porousGeom, porousMat);
+porous.position.copy(stem.position).add(new THREE.Vector3(0, 30, 0));
+root.add(porous);
+
+// Acetabular cup (Ti shell) – spherical segment
+const cupOuter = 54/2 * mm;
+const cupInner = cupOuter - 1.5 * mm;
+const cupGeom = new THREE.SphereGeometry(cupOuter, 64, 48, 0, Math.PI*2, 0, Math.PI/1.6);
+const cup = new THREE.Mesh(cupGeom, mCup);
+cup.position.set(70, 125, 0);
+cup.rotation.z = THREE.MathUtils.degToRad(20);
+root.add(cup);
+
+// Liner – inner spherical segment
+const linerGeom = new THREE.SphereGeometry(cupInner - 4.0, 64, 48, 0, Math.PI*2, 0, Math.PI/1.7);
+const liner = new THREE.Mesh(linerGeom, mLiner);
+liner.position.copy(cup.position);
+liner.rotation.copy(cup.rotation);
+root.add(liner);
+
+// Simple dimension arrows (helper function)
+function addDim(p1, p2, text){
+  const mat = new THREE.LineBasicMaterial({ color: 0x7fb4ff });
+  const pts = [p1, p2];
+  const geo = new THREE.BufferGeometry().setFromPoints(pts);
+  const line = new THREE.Line(geo, mat);
+  root.add(line);
+
+  const sprite = makeTextSprite(text);
+  sprite.position.copy(p1).add(p2).multiplyScalar(0.5).add(new THREE.Vector3(0, 6, 0));
+  root.add(sprite);
+  return {line, sprite};
+}
+function makeTextSprite(message){
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  const pad = 6, fs = 24; canvas.width = 512; canvas.height = 128;
+  ctx.fillStyle = 'rgba(15,19,32,0.9)';
+  roundRect(ctx, 10, 20, canvas.width-20, fs+pad*2, 12, true, false);
+  ctx.font = 'bold '+fs+'px system-ui, Segoe UI, Arial';
+  ctx.fillStyle = '#cfe2ff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(message, canvas.width/2, 20+pad+fs/2);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  const mat = new THREE.SpriteMaterial({ map: tex, depthWrite:false, transparent:true });
+  const spr = new THREE.Sprite(mat);
+  spr.scale.set(60, 16, 1);
+  return spr;
+}
+function roundRect(ctx, x, y, w, h, r, fill, stroke) {
+  if (w < 2 * r) r = w / 2; if (h < 2 * r) r = h / 2;
+  ctx.beginPath(); ctx.moveTo(x+r, y); ctx.arcTo(x+w, y, x+w, y+h, r);
+  ctx.arcTo(x+w, y+h, x, y+h, r); ctx.arcTo(x, y+h, x, y, r);
+  ctx.arcTo(x, y, x+w, y, r); ctx.closePath();
+  if (fill) ctx.fill(); if (stroke) ctx.stroke();
+}
+
+// Add key dimension annotations
+addDim(head.position.clone().add(new THREE.Vector3(headRadius,0,0)),
+       head.position.clone().add(new THREE.Vector3(-headRadius,0,0)),
+       "Head Ø 36 mm");
+
+addDim(cup.position.clone().add(new THREE.Vector3(cupOuter,0,0)),
+       cup.position.clone().add(new THREE.Vector3(-cupOuter,0,0)),
+       "Cup OD 54 mm");
+
+addDim(stem.position.clone().add(new THREE.Vector3(0, 0, 0)),
+       stem.position.clone().add(new THREE.Vector3(0, 140, 0)),
+       "Stem length 140 mm");
+
+// Exploded view toggle
+let exploded = false;
+function setExploded(state){
+  exploded = state;
+  head.position.set(0 + (state? 40:0), 120 + (state? 0:0), 0);
+  neck.position.set(-20 + (state? 10:0), 108 + (state? -10:0), 0);
+  cup.position.set(70 + (state? 40:0), 125 + (state? 20:0), 0);
+  liner.position.copy(cup.position);
+  stem.position.set(-35 + (state? -20:0), 50 + (state? -30:0), 0);
+  porous.position.copy(stem.position).add(new THREE.Vector3(0, 30, 0));
+}
+
+// Resize handling
+function onResize(){
+  const panel = document.getElementById('panel');
+  const w = window.innerWidth - panel.offsetWidth;
+  const h = window.innerHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', onResize);
+onResize();
+
+// Buttons
+document.getElementById('reset').onclick = () => {
+  controls.reset();
+  camera.position.set(220, 120, 200);
+  controls.target.set(0,60,0);
+};
+document.getElementById('explode').onclick = () => setExploded(!exploded);
+document.getElementById('wire').onclick = () => { wireOn = !wireOn; setWireframe(wireOn); };
+
+// Animation loop
+renderer.setAnimationLoop(()=>{
+  controls.update();
+  renderer.render(scene, camera);
+});
+
+</script>
+</body>
+</html>
